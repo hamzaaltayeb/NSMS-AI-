@@ -1,0 +1,380 @@
+{% extends "base.html" %}
+{% block title %}SOC Dashboard - AI-NSMS{% endblock %}
+{% block page_header %}<i class="fas fa-chart-pie" style="color: var(--accent-cyan);"></i> Security Operations Dashboard{% endblock %}
+
+{% block content %}
+<!-- Quick Actions & Reset Bar -->
+<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 20px;">
+    <div style="display: flex; align-items: center; gap: 10px;">
+        <span class="badge-sev badge-low" style="font-size: 0.75rem;"><span class="pulse-dot" style="display:inline-block; margin-right:4px;"></span> SOC TELEMETRY ACTIVE</span>
+        <span style="font-size: 0.8rem; color: var(--text-secondary);">Real-time multi-model analysis</span>
+    </div>
+    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <a href="/defense" class="btn btn-sm" style="background: rgba(0, 229, 255, 0.15); border: 1px solid var(--accent-cyan); color: var(--accent-cyan);">
+            <i class="fas fa-shield-halved"></i> Active Defense (IPS)
+        </a>
+        <a href="/hosts" class="btn btn-sm" style="background: rgba(255, 214, 0, 0.15); border: 1px solid #ffd600; color: #ffd600;">
+            <i class="fas fa-satellite-dish"></i> Discovered Hosts
+        </a>
+        <a href="/forensics" class="btn btn-sm" style="background: rgba(224, 64, 251, 0.15); border: 1px solid #e040fb; color: #e040fb;">
+            <i class="fas fa-fingerprint"></i> Digital Forensics
+        </a>
+        <a href="/monitoring" class="btn btn-primary btn-sm"><i class="fas fa-tower-broadcast"></i> Live Monitoring</a>
+        <button class="btn btn-outline-danger btn-sm" onclick="resetMonitoringData()" title="Purge telemetry data and zero all metrics">
+            <i class="fas fa-trash-arrow-up"></i> Reset Data
+        </button>
+    </div>
+</div>
+
+<!-- KPI Stats Grid -->
+<div class="stats-grid">
+    <div class="stat-box border-cyan">
+        <div class="stat-label">Total Network Flows</div>
+        <div class="stat-value" id="kpi-total-flows">--</div>
+        <div class="stat-sub">Analyzed flow sessions</div>
+    </div>
+    <div class="stat-box border-critical">
+        <div class="stat-label">Active Alerts</div>
+        <div class="stat-value" id="kpi-active-alerts" style="color: var(--sev-critical);">--</div>
+        <div class="stat-sub"><span id="kpi-critical-alerts">--</span> Critical alerts</div>
+    </div>
+    <div class="stat-box border-critical">
+        <div class="stat-label">DDoS Attacks</div>
+        <div class="stat-value" id="kpi-ddos">--</div>
+        <div class="stat-sub">Volumetric floods</div>
+    </div>
+    <div class="stat-box border-high">
+        <div class="stat-label">Port Scans</div>
+        <div class="stat-value" id="kpi-port-scan">--</div>
+        <div class="stat-sub">Reconnaissance sweeps</div>
+    </div>
+    <div class="stat-box border-high">
+        <div class="stat-label">Brute Force</div>
+        <div class="stat-value" id="kpi-brute-force">--</div>
+        <div class="stat-sub">Auth credential attacks</div>
+    </div>
+    <div class="stat-box border-low">
+        <div class="stat-label">Normal Traffic</div>
+        <div class="stat-value" id="kpi-normal" style="color: var(--sev-low);">--</div>
+        <div class="stat-sub">Clean baseline sessions</div>
+    </div>
+    <div class="stat-box border-medium">
+        <div class="stat-label">Unknown Anomalies</div>
+        <div class="stat-value" id="kpi-unknown" style="color: var(--sev-medium);">--</div>
+        <div class="stat-sub">Isolation Forest flags</div>
+    </div>
+    <div class="stat-box border-critical">
+        <div class="stat-label">IPS Quarantined IPs</div>
+        <div class="stat-value" style="color: var(--sev-critical);"><a href="/defense" style="color:inherit; text-decoration:none;">{{ active_blocks_count }}</a></div>
+        <div class="stat-sub">Active kernel/drop bans</div>
+    </div>
+    <div class="stat-box" style="border-top: 3px solid #ffd600;">
+        <div class="stat-label">Discovered Hosts</div>
+        <div class="stat-value" style="color: #ffd600;"><a href="/hosts" style="color:inherit; text-decoration:none;">{{ new_hosts_count }}</a></div>
+        <div class="stat-sub">Zero-Trust inventory</div>
+    </div>
+</div>
+
+<!-- Charts Grid 1: Attacks Over Time & Attack Distribution -->
+<div class="grid-2">
+    <div class="soc-card">
+        <div class="soc-card-header">
+            <div class="soc-card-title"><i class="fas fa-chart-line" style="color: var(--accent-cyan);"></i> Threat Activity Timeline</div>
+            <span style="font-size: 0.75rem; color: var(--text-muted);">Real-time stream</span>
+        </div>
+        <div style="height: 260px;">
+            <canvas id="chart-timeline"></canvas>
+        </div>
+    </div>
+
+    <div class="soc-card">
+        <div class="soc-card-header">
+            <div class="soc-card-title"><i class="fas fa-chart-pie" style="color: var(--sev-high);"></i> Attack Types Breakdown</div>
+            <span style="font-size: 0.75rem; color: var(--text-muted);">AI Classification</span>
+        </div>
+        <div style="height: 260px; display: flex; justify-content: center;">
+            <canvas id="chart-attacks"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Grid 2: Severity Distribution & Network Traffic Metrics -->
+<div class="grid-2">
+    <div class="soc-card">
+        <div class="soc-card-header">
+            <div class="soc-card-title"><i class="fas fa-layer-group" style="color: var(--sev-critical);"></i> Severity Distribution</div>
+            <span style="font-size: 0.75rem; color: var(--text-muted);">Threat Score Tiers</span>
+        </div>
+        <div style="height: 240px;">
+            <canvas id="chart-severity"></canvas>
+        </div>
+    </div>
+
+    <div class="soc-card">
+        <div class="soc-card-header">
+            <div class="soc-card-title"><i class="fas fa-gauge-high" style="color: var(--accent-blue);"></i> Traffic Flow Rate Metrics</div>
+            <span style="font-size: 0.75rem; color: var(--text-muted);">Packets & Bytes Rates</span>
+        </div>
+        <div style="padding: 15px 0;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px;">
+                <div style="background: #1e293b; padding: 15px; border-radius: 8px;">
+                    <div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase;">Average Packet Rate</div>
+                    <div style="font-size: 1.6rem; font-weight: 700; color: var(--accent-cyan); margin: 6px 0;" id="metric-avg-pps">--</div>
+                    <div style="font-size: 0.75rem; color: var(--text-muted);">packets / sec</div>
+                </div>
+                <div style="background: #1e293b; padding: 15px; border-radius: 8px;">
+                    <div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase;">Peak Packet Rate</div>
+                    <div style="font-size: 1.6rem; font-weight: 700; color: var(--sev-critical); margin: 6px 0;" id="metric-max-pps">--</div>
+                    <div style="font-size: 0.75rem; color: var(--text-muted);">packets / sec</div>
+                </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                <div style="background: #1e293b; padding: 15px; border-radius: 8px;">
+                    <div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase;">Average Byte Rate</div>
+                    <div style="font-size: 1.6rem; font-weight: 700; color: var(--sev-low); margin: 6px 0;" id="metric-avg-bps">--</div>
+                    <div style="font-size: 0.75rem; color: var(--text-muted);">KB / sec</div>
+                </div>
+                <div style="background: #1e293b; padding: 15px; border-radius: 8px;">
+                    <div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase;">Peak Byte Rate</div>
+                    <div style="font-size: 1.6rem; font-weight: 700; color: var(--sev-high); margin: 6px 0;" id="metric-max-bps">--</div>
+                    <div style="font-size: 0.75rem; color: var(--text-muted);">KB / sec</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Security Alerts Table -->
+<div class="soc-card">
+    <div class="soc-card-header">
+        <div class="soc-card-title"><i class="fas fa-bell" style="color: var(--sev-critical);"></i> Recent Live Security Alerts</div>
+        <div style="display: flex; gap: 10px;">
+            <a href="/alerts" class="btn btn-secondary btn-sm"><i class="fas fa-arrow-right"></i> View All Alerts</a>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="soc-table">
+            <thead>
+                <tr>
+                    <th>Timestamp</th>
+                    <th>Source IP</th>
+                    <th>Destination IP</th>
+                    <th>Attack Type</th>
+                    <th>Threat Score</th>
+                    <th>Severity</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody id="dashboard-alerts-body">
+                <tr><td colspan="8" style="text-align: center; color: var(--text-muted);">Loading alerts stream...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let timelineChart, attacksChart, severityChart;
+
+async function loadDashboardData() {
+    // 1. Fetch KPI Stats
+    try {
+        const statsRes = await fetch('/api/dashboard/stats');
+        if (statsRes.ok) {
+            const stats = await statsRes.json();
+            const setVal = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.innerText = (val !== undefined && val !== null) ? val : 0;
+            };
+            setVal('kpi-total-flows', stats.total_flows);
+            setVal('kpi-active-alerts', stats.active_alerts);
+            setVal('kpi-critical-alerts', stats.critical_alerts);
+            if (stats.attacks) {
+                setVal('kpi-ddos', stats.attacks.ddos);
+                setVal('kpi-port-scan', stats.attacks.port_scan);
+                setVal('kpi-brute-force', stats.attacks.brute_force);
+                setVal('kpi-normal', stats.attacks.normal);
+                setVal('kpi-unknown', stats.attacks.unknown);
+            }
+        }
+    } catch (e) {
+        console.warn("KPI stats fetch warning:", e);
+    }
+
+    // 2. Fetch Recent Alerts Table (Runs independently of charts)
+    try {
+        const alertsRes = await fetch('/api/alerts?limit=8');
+        if (alertsRes.ok) {
+            const alertsData = await alertsRes.json();
+            renderAlertsTable(alertsData.alerts || []);
+            if (window.audioAlerts && Array.isArray(alertsData.alerts)) {
+                window.audioAlerts.processAlertsList(alertsData.alerts);
+            }
+        } else {
+            renderAlertsTable([]);
+        }
+    } catch (e) {
+        console.warn("Alerts fetch warning:", e);
+        renderAlertsTable([]);
+    }
+
+    // 3. Fetch Charts & Flow Rate Metrics
+    try {
+        const chartsRes = await fetch('/api/dashboard/charts');
+        if (chartsRes.ok) {
+            const chartsData = await chartsRes.json();
+            if (chartsData.traffic_averages) {
+                const avg_pps_el = document.getElementById('metric-avg-pps');
+                const max_pps_el = document.getElementById('metric-max-pps');
+                const avg_bps_el = document.getElementById('metric-avg-bps');
+                const max_bps_el = document.getElementById('metric-max-bps');
+                if (avg_pps_el) avg_pps_el.innerText = chartsData.traffic_averages.avg_pps || 0;
+                if (max_pps_el) max_pps_el.innerText = chartsData.traffic_averages.max_pps || 0;
+                if (avg_bps_el) avg_bps_el.innerText = ((chartsData.traffic_averages.avg_bps || 0) / 1024).toFixed(1);
+                if (max_bps_el) max_bps_el.innerText = ((chartsData.traffic_averages.max_bps || 0) / 1024).toFixed(1);
+            }
+
+            if (typeof Chart !== 'undefined') {
+                try {
+                    renderCharts(chartsData);
+                } catch (errChart) {
+                    console.warn("Chart rendering warning:", errChart);
+                }
+            } else {
+                console.info("Chart.js is not loaded (offline or CDN blocked). Metrics and alerts table are active.");
+            }
+        }
+    } catch (e) {
+        console.warn("Charts data fetch warning:", e);
+    }
+}
+
+function renderCharts(data) {
+    if (typeof Chart === 'undefined') return;
+
+    // 1. Timeline Chart
+    const canvasTimeline = document.getElementById('chart-timeline');
+    if (canvasTimeline) {
+        const ctxTimeline = canvasTimeline.getContext('2d');
+        if (timelineChart) timelineChart.destroy();
+        const tLabels = (data.timeline && data.timeline.labels && data.timeline.labels.length) ? data.timeline.labels : ['Ready'];
+        timelineChart = new Chart(ctxTimeline, {
+            type: 'line',
+            data: {
+                labels: tLabels,
+                datasets: [
+                    { label: 'DDoS', data: (data.timeline && data.timeline.ddos) || [0], borderColor: '#ef4444', backgroundColor: 'rgba(239, 68, 68, 0.1)', tension: 0.3, fill: true },
+                    { label: 'Brute Force', data: (data.timeline && data.timeline.brute_force) || [0], borderColor: '#f97316', backgroundColor: 'rgba(249, 115, 22, 0.1)', tension: 0.3, fill: true },
+                    { label: 'Port Scan', data: (data.timeline && data.timeline.port_scan) || [0], borderColor: '#eab308', backgroundColor: 'rgba(234, 179, 8, 0.1)', tension: 0.3, fill: true },
+                    { label: 'Normal', data: (data.timeline && data.timeline.normal) || [0], borderColor: '#10b981', tension: 0.3 }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { labels: { color: '#9ca3af', font: { size: 11 } } } },
+                scales: {
+                    x: { ticks: { color: '#6b7280' }, grid: { color: '#1f293d' } },
+                    y: { ticks: { color: '#6b7280' }, grid: { color: '#1f293d' } }
+                }
+            }
+        });
+    }
+
+    // 2. Attack Types Doughnut
+    const canvasAttacks = document.getElementById('chart-attacks');
+    if (canvasAttacks) {
+        const ctxAttacks = canvasAttacks.getContext('2d');
+        if (attacksChart) attacksChart.destroy();
+        const attackLabels = Object.keys(data.attack_distribution || {});
+        const attackVals = Object.values(data.attack_distribution || {});
+        attacksChart = new Chart(ctxAttacks, {
+            type: 'doughnut',
+            data: {
+                labels: attackLabels.length ? attackLabels : ['No Threats Yet'],
+                datasets: [{
+                    data: attackVals.length ? attackVals : [1],
+                    backgroundColor: ['#10b981', '#ef4444', '#f97316', '#eab308', '#06b6d4'],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'right', labels: { color: '#9ca3af', font: { size: 11 } } } }
+            }
+        });
+    }
+
+    // 3. Severity Bar Chart
+    const canvasSev = document.getElementById('chart-severity');
+    if (canvasSev) {
+        const ctxSev = canvasSev.getContext('2d');
+        if (severityChart) severityChart.destroy();
+        const sevMap = data.severity_distribution || {};
+        severityChart = new Chart(ctxSev, {
+            type: 'bar',
+            data: {
+                labels: ['Low', 'Medium', 'High', 'Critical'],
+                datasets: [{
+                    label: 'Detections by Severity',
+                    data: [sevMap.LOW || 0, sevMap.MEDIUM || 0, sevMap.HIGH || 0, sevMap.CRITICAL || 0],
+                    backgroundColor: ['#10b981', '#eab308', '#f97316', '#ef4444'],
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: '#9ca3af' }, grid: { display: false } },
+                    y: { ticks: { color: '#6b7280' }, grid: { color: '#1f293d' } }
+                }
+            }
+        });
+    }
+}
+
+function renderAlertsTable(alerts) {
+    const tbody = document.getElementById('dashboard-alerts-body');
+    if (!alerts || alerts.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 20px;">No alerts currently registered.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = alerts.map(a => {
+        const sevClass = `badge-${a.severity.toLowerCase()}`;
+        const timeStr = a.created_at.replace('T', ' ').split('.')[0];
+        return `
+            <tr>
+                <td style="font-size: 0.8rem; color: var(--text-secondary);">${timeStr}</td>
+                <td class="code-font">${a.source_ip}</td>
+                <td class="code-font">${a.destination_ip}</td>
+                <td><strong>${a.attack_type}</strong></td>
+                <td><span style="font-weight: 700;">${a.threat_score}</span>/100</td>
+                <td><span class="badge-sev ${sevClass}">${a.severity}</span></td>
+                <td>
+                    <span style="font-size: 0.75rem; font-weight: 700; color: ${a.status === 'NEW' ? 'var(--sev-critical)' : (a.status === 'ACKNOWLEDGED' ? 'var(--sev-medium)' : 'var(--sev-low)')};">
+                        ${a.status}
+                    </span>
+                </td>
+                <td>
+                    ${a.status === 'NEW' ? `
+                        <button class="btn btn-warning btn-sm" onclick="updateAlertStatus(${a.id}, 'ACKNOWLEDGED')"><i class="fas fa-check"></i> Ack</button>
+                    ` : (a.status === 'ACKNOWLEDGED' ? `
+                        <button class="btn btn-success btn-sm" onclick="updateAlertStatus(${a.id}, 'RESOLVED')"><i class="fas fa-check-double"></i> Resolve</button>
+                    ` : `<span style="color: var(--text-muted); font-size: 0.78rem;">Resolved</span>`)}
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+// Initial load & 5-second polling
+loadDashboardData();
+setInterval(loadDashboardData, 6000);
+</script>
+{% endblock %}

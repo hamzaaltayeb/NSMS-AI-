@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+
+{% block title %}Zero-Trust Discovered Hosts - AI-NSMS{% endblock %}
+
+{% block page_header %}
+<i class="fas fa-satellite-dish" style="color: #ffd600;"></i> Zero-Trust Asset & Host Inventory
+{% endblock %}
+
+{% block content %}
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon" style="color: var(--accent-cyan);"><i class="fas fa-network-wired"></i></div>
+        <div class="stat-val">{{ total_hosts }}</div>
+        <div class="stat-lbl">Total Catalogued Hosts</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="color: #ffd600;"><i class="fas fa-eye"></i></div>
+        <div class="stat-val">{{ new_hosts }}</div>
+        <div class="stat-lbl">Newly Discovered Hosts</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="color: #69f0ae;"><i class="fas fa-shield-check"></i></div>
+        <div class="stat-val">100%</div>
+        <div class="stat-lbl">Zero-Trust Visibility</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="color: var(--sev-critical);"><i class="fas fa-bell"></i></div>
+        <div class="stat-val">Instant</div>
+        <div class="stat-lbl">New Connection Siren</div>
+    </div>
+</div>
+
+<div class="soc-card" style="margin-bottom: 20px;">
+    <div class="soc-card-header" style="display:flex; justify-content:space-between; align-items:center;">
+        <div class="soc-card-title">
+            <i class="fas fa-binoculars"></i> Zero-Trust Ingress & Egress Surveillance Policy
+        </div>
+        <span class="badge-sev badge-low"><i class="fas fa-radar"></i> Active Host Tracker: ON</span>
+    </div>
+    <div class="soc-card-body" style="font-size: 0.9rem; color: var(--text-secondary); line-height: 1.6;">
+        <p style="margin: 0;">
+            <strong style="color: #ffd600;">🛡️ Zero-Trust Security Principle:</strong>
+            <em>"ماف مخلوق يخش بدون ما يكون عندي علم"</em> — Every single packet entering or traversing this server is inspected. Uncatalogued source addresses are instantly fingerprinted, tracked in the host asset database, and trigger immediate audio-visual alerts in the operations center.
+        </p>
+    </div>
+</div>
+
+<div class="soc-card">
+    <div class="soc-card-header" style="display:flex; justify-content:space-between; align-items:center;">
+        <div class="soc-card-title"><i class="fas fa-list-ul"></i> Observed Network Entities & Connected Devices</div>
+        <div style="display:flex; gap:10px;">
+            <input type="text" id="host-search" placeholder="Search IP or hostname..." onkeyup="filterHostsTable()" style="background:var(--bg-surface-2); border:1px solid var(--border-color); color:var(--text-primary); padding:6px 12px; border-radius:6px; font-size:0.85rem;">
+        </div>
+    </div>
+    <div class="soc-card-body" style="padding: 0;">
+        <div class="table-responsive">
+            <table class="soc-table" id="hosts-table">
+                <thead>
+                    <tr>
+                        <th>Host IP Address</th>
+                        <th>Status</th>
+                        <th>Contacted Ports</th>
+                        <th>Protocols</th>
+                        <th>Packets</th>
+                        <th>Total Volume</th>
+                        <th>First Seen</th>
+                        <th>Last Activity</th>
+                        <th>Defensive Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for h in hosts %}
+                    <tr>
+                        <td>
+                            <strong style="color: var(--accent-cyan); font-family: var(--font-mono);">
+                                <i class="fas fa-desktop"></i> {{ h.ip_address }}
+                            </strong>
+                            {% if h.hostname %}
+                            <div style="font-size:0.75rem; color:var(--text-muted);">{{ h.hostname }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if h.status == 'NEW' %}
+                            <span class="badge-sev badge-medium"><i class="fas fa-sparkles"></i> NEW DISCOVERY</span>
+                            {% elif h.status == 'APPROVED' %}
+                            <span class="badge-sev badge-low"><i class="fas fa-check"></i> APPROVED</span>
+                            {% elif h.status == 'SUSPICIOUS' %}
+                            <span class="badge-sev badge-high"><i class="fas fa-triangle-exclamation"></i> SUSPICIOUS</span>
+                            {% elif h.status == 'BLOCKED' %}
+                            <span class="badge-sev badge-critical"><i class="fas fa-ban"></i> BLOCKED</span>
+                            {% else %}
+                            <span class="badge-sev badge-low">{{ h.status }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% set ports = h.to_dict().ports_contacted %}
+                            {% for p in ports[:6] %}
+                            <span style="display:inline-block; font-size:0.75rem; background:var(--bg-surface-2); border:1px solid var(--border-color); padding:2px 6px; border-radius:4px; font-family:var(--font-mono); margin:1px;">
+                                {{ p }}
+                            </span>
+                            {% endfor %}
+                            {% if ports|length > 6 %}
+                            <span style="font-size:0.75rem; color:var(--text-muted);">+{{ ports|length - 6 }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% set protos = h.to_dict().protocols_used %}
+                            {% for pr in protos %}
+                            <span style="font-size:0.75rem; color:var(--text-secondary); font-weight:600;">{{ pr }}</span>
+                            {% endfor %}
+                        </td>
+                        <td style="font-family: var(--font-mono); font-size:0.85rem;">
+                            {{ h.packet_count }}
+                        </td>
+                        <td style="font-family: var(--font-mono); font-size:0.85rem; color: var(--accent-cyan);">
+                            {{ (h.total_bytes / 1024)|round(1) }} KB
+                        </td>
+                        <td style="font-size: 0.8rem; color: var(--text-muted);">
+                            {{ h.first_seen[:19] }}
+                        </td>
+                        <td style="font-size: 0.8rem; color: var(--text-muted);">
+                            {{ h.last_seen[:19] }}
+                        </td>
+                        <td>
+                            <div style="display:flex; gap:5px;">
+                                {% if h.status != 'APPROVED' %}
+                                <button class="btn btn-outline-success btn-sm" onclick="setHostStatus('{{ h.ip_address }}', 'APPROVED')" title="Approve host as legitimate">
+                                    <i class="fas fa-check"></i>
+                                </button>
+                                {% endif %}
+                                <button class="btn btn-outline-danger btn-sm" onclick="quickBlockHost('{{ h.ip_address }}')" title="Instantly ban and quarantine this IP">
+                                    <i class="fas fa-ban"></i> Ban
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="9" style="text-align: center; color: var(--text-muted); padding: 30px;">
+                            <i class="fas fa-radar" style="font-size: 2rem; color: var(--accent-cyan); margin-bottom: 10px; display: block;"></i>
+                            No external hosts discovered yet. Awaiting live network traffic.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function filterHostsTable() {
+    const input = document.getElementById('host-search').value.toLowerCase();
+    const rows = document.querySelectorAll('#hosts-table tbody tr');
+    rows.forEach(r => {
+        const text = r.innerText.toLowerCase();
+        r.style.display = text.includes(input) ? '' : 'none';
+    });
+}
+
+async function setHostStatus(ip, status) {
+    try {
+        const res = await fetch(`/api/hosts/${ip}/status`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: status })
+        });
+        const data = await res.json();
+        if (data.success) {
+            showToastMessage(`✅ ${data.message}`, 'success');
+            setTimeout(() => window.location.reload(), 600);
+        }
+    } catch (e) {
+        console.error("Status error:", e);
+    }
+}
+
+async function quickBlockHost(ip) {
+    if (!confirm(`🚨 Quick Block: Are you sure you want to BAN IP ${ip} immediately across all firewall layers?`)) return;
+
+    try {
+        const res = await fetch('/api/defense/block', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ip: ip, attack_type: 'MANUAL', duration_seconds: 3600, reason: 'Zero-Trust Host Quarantine' })
+        });
+        const data = await res.json();
+        if (data.success) {
+            showToastMessage(`🛡️ IP ${ip} successfully quarantined!`, 'success');
+            setTimeout(() => window.location.reload(), 600);
+        } else {
+            alert(data.error || 'Failed to ban host.');
+        }
+    } catch (e) {
+        console.error("Block error:", e);
+    }
+}
+</script>
+{% endblock %}

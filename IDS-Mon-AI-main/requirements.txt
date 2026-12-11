@@ -1,0 +1,11 @@
+scapy
+pandas
+numpy
+scikit-learn
+flask
+joblib
+matplotlib
+python-dotenv
+SQLAlchemy
+psycopg2-binary
+

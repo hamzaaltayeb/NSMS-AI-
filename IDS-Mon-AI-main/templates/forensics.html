@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+
+{% block title %}Digital Forensics & Incident Dossiers - AI-NSMS{% endblock %}
+
+{% block page_header %}
+<i class="fas fa-fingerprint" style="color: #e040fb;"></i> Intelligent Digital Forensics & Incident Correlation
+{% endblock %}
+
+{% block content %}
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon" style="color: #e040fb;"><i class="fas fa-folder-open"></i></div>
+        <div class="stat-val">{{ total_incidents }}</div>
+        <div class="stat-lbl">Correlated Incident Dossiers</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="color: var(--sev-critical);"><i class="fas fa-fire-flame-curved"></i></div>
+        <div class="stat-val">{{ open_incidents }}</div>
+        <div class="stat-lbl">Active / Open Incidents</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="color: var(--accent-cyan);"><i class="fas fa-timeline"></i></div>
+        <div class="stat-val">Automated</div>
+        <div class="stat-lbl">Chronology Reconstruction</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="color: #69f0ae;"><i class="fas fa-shield-virus"></i></div>
+        <div class="stat-val">MITRE ATT&CK</div>
+        <div class="stat-lbl">Framework Alignment</div>
+    </div>
+</div>
+
+<div class="soc-card">
+    <div class="soc-card-header" style="display:flex; justify-content:space-between; align-items:center;">
+        <div class="soc-card-title"><i class="fas fa-microscope"></i> Incident Investigation Dossiers</div>
+        <span class="badge-count">{{ incidents|length }} Incidents</span>
+    </div>
+    <div class="soc-card-body" style="padding: 0;">
+        <div class="table-responsive">
+            <table class="soc-table">
+                <thead>
+                    <tr>
+                        <th>Incident ID</th>
+                        <th>Incident Title</th>
+                        <th>Threat Category</th>
+                        <th>Severity</th>
+                        <th>Source Attacker</th>
+                        <th>MITRE ATT&CK Technique</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for inc in incidents %}
+                    <tr>
+                        <td>
+                            <strong style="color:var(--text-muted); font-family:var(--font-mono);">#INC-{{ inc.id }}</strong>
+                        </td>
+                        <td>
+                            <strong style="color:var(--text-primary); cursor:pointer;" onclick="openIncidentModal({{ inc.id }})">
+                                {{ inc.incident_name }}
+                            </strong>
+                        </td>
+                        <td>
+                            <span class="badge-sev badge-high">{{ inc.threat_category }}</span>
+                        </td>
+                        <td>
+                            <span class="badge-sev badge-{{ inc.severity.lower() }}">{{ inc.severity }}</span>
+                        </td>
+                        <td>
+                            <code style="color:var(--sev-critical); font-family:var(--font-mono); font-size:0.85rem;">
+                                {{ inc.source_ip }}
+                            </code>
+                        </td>
+                        <td>
+                            <span style="font-size:0.75rem; background:var(--bg-surface-2); border:1px solid var(--border-color); padding:3px 8px; border-radius:4px; font-family:var(--font-mono); color:var(--accent-cyan);">
+                                {{ inc.mitre_technique }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if inc.status == 'OPEN' %}
+                            <span class="badge-sev badge-critical"><i class="fas fa-circle-exclamation"></i> OPEN</span>
+                            {% elif inc.status == 'CONTAINED' %}
+                            <span class="badge-sev badge-medium"><i class="fas fa-shield"></i> CONTAINED (IPS)</span>
+                            {% elif inc.status == 'RESOLVED' %}
+                            <span class="badge-sev badge-low"><i class="fas fa-check"></i> RESOLVED</span>
+                            {% else %}
+                            <span class="badge-sev badge-high">{{ inc.status }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div style="display:flex; gap:5px;">
+                                <button class="btn btn-outline-info btn-sm" onclick="openIncidentModal({{ inc.id }})" title="View Reconstructed Attack Timeline">
+                                    <i class="fas fa-timeline"></i> Timeline
+                                </button>
+                                <a href="/forensics/export/{{ inc.id }}" class="btn btn-outline-secondary btn-sm" title="Export Forensic Dossier (JSON)">
+                                    <i class="fas fa-download"></i>
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 30px;">
+                            <i class="fas fa-folder-open" style="font-size: 2rem; color: #e040fb; margin-bottom: 10px; display: block;"></i>
+                            No forensic incidents recorded yet. Incidents are automatically compiled upon attack detection.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Incident Timeline Modal -->
+<div id="modal-incident" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.75); z-index:99999; justify-content:center; align-items:center;">
+    <div style="background:var(--bg-surface-1); border:1px solid var(--border-color); border-radius:12px; width:750px; max-width:92%; max-height:85vh; overflow-y:auto; padding:25px; box-shadow:0 12px 36px rgba(0,0,0,0.6);">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border-color); padding-bottom:12px; margin-bottom:15px;">
+            <h3 id="inc-modal-title" style="margin:0; color:var(--accent-cyan);"><i class="fas fa-timeline"></i> Attack Timeline Dossier</h3>
+            <button onclick="closeIncidentModal()" style="background:none; border:none; color:var(--text-secondary); font-size:1.3rem; cursor:pointer;">&times;</button>
+        </div>
+
+        <div id="inc-modal-content">
+            <div style="text-align:center; padding:20px;"><i class="fas fa-spinner fa-spin fa-2x"></i> Loading timeline...</div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+async function openIncidentModal(incidentId) {
+    const modal = document.getElementById('modal-incident');
+    const content = document.getElementById('inc-modal-content');
+    modal.style.display = 'flex';
+    content.innerHTML = '<div style="text-align:center; padding:20px;"><i class="fas fa-spinner fa-spin fa-2x"></i> Loading timeline...</div>';
+
+    try {
+        const res = await fetch(`/api/forensics/incidents/${incidentId}`);
+        const inc = await res.json();
+
+        let timelineHtml = '';
+        if (inc.timeline && inc.timeline.length > 0) {
+            inc.timeline.forEach((step, idx) => {
+                timelineHtml += `
+                    <div style="position:relative; padding-left:30px; margin-bottom:20px; border-left:2px solid var(--accent-cyan);">
+                        <div style="position:absolute; left:-7px; top:0; width:12px; height:12px; border-radius:50%; background:var(--accent-cyan); box-shadow:0 0 8px var(--accent-cyan);"></div>
+                        <div style="font-size:0.75rem; color:var(--text-muted); font-family:var(--font-mono);">${step.timestamp || 'N/A'}</div>
+                        <div style="font-weight:600; color:var(--text-primary); margin:2px 0;">${step.stage || 'Stage ' + (idx+1)}</div>
+                        <div style="font-size:0.85rem; color:var(--text-secondary);">${step.event || ''}</div>
+                        <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;"><i class="fas fa-microchip"></i> Evidence Origin: ${step.source || 'Engine'}</div>
+                    </div>
+                `;
+            });
+        } else {
+            timelineHtml = '<p style="color:var(--text-muted);">No chronological steps captured.</p>';
+        }
+
+        content.innerHTML = `
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:15px; margin-bottom:20px; background:var(--bg-surface-2); padding:12px; border-radius:8px;">
+                <div>
+                    <span style="font-size:0.75rem; color:var(--text-muted); display:block;">Targeted Victim / Port:</span>
+                    <strong style="color:var(--text-primary); font-family:var(--font-mono);">${inc.destination_ip || 'Local Host'}</strong>
+                </div>
+                <div>
+                    <span style="font-size:0.75rem; color:var(--text-muted); display:block;">Attacker Source IP:</span>
+                    <strong style="color:var(--sev-critical); font-family:var(--font-mono);">${inc.source_ip}</strong>
+                </div>
+                <div>
+                    <span style="font-size:0.75rem; color:var(--text-muted); display:block;">MITRE ATT&CK Technique:</span>
+                    <span style="color:var(--accent-cyan); font-family:var(--font-mono); font-size:0.85rem;">${inc.mitre_technique}</span>
+                </div>
+                <div>
+                    <span style="font-size:0.75rem; color:var(--text-muted); display:block;">Current Status:</span>
+                    <span class="badge-sev badge-${inc.severity.toLowerCase()}">${inc.status}</span>
+                </div>
+            </div>
+
+            <h4 style="color:var(--accent-cyan); margin-bottom:12px;"><i class="fas fa-route"></i> Chronological Event Timeline</h4>
+            <div style="margin-left:10px; margin-bottom:20px;">
+                ${timelineHtml}
+            </div>
+
+            <div style="background:rgba(0, 229, 255, 0.05); border-left:3px solid var(--accent-cyan); padding:12px; border-radius:4px; margin-bottom:20px;">
+                <h5 style="margin:0 0 6px 0; color:var(--accent-cyan);"><i class="fas fa-shield-halved"></i> Recommended Defensive Actions:</h5>
+                <pre style="white-space:pre-wrap; font-family:var(--font-sans); font-size:0.85rem; color:var(--text-secondary); margin:0;">${inc.recommended_action || 'Maintain firewall monitoring.'}</pre>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <button class="btn btn-outline-danger btn-sm" onclick="quickBlockHost('${inc.source_ip}')">
+                    <i class="fas fa-ban"></i> Quarantine Attacker IP
+                </button>
+                <div style="display:flex; gap:10px;">
+                    <button class="btn btn-secondary btn-sm" onclick="closeIncidentModal()">Close</button>
+                    <a href="/forensics/export/${inc.id}" class="btn btn-primary btn-sm">
+                        <i class="fas fa-download"></i> Export Dossier
+                    </a>
+                </div>
+            </div>
+        `;
+    } catch (e) {
+        content.innerHTML = `<div style="color:var(--sev-critical);">Error loading incident: ${e}</div>`;
+    }
+}
+
+function closeIncidentModal() {
+    const modal = document.getElementById('modal-incident');
+    if (modal) modal.style.display = 'none';
+}
+</script>
+{% endblock %}

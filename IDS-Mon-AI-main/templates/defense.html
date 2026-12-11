@@ -1,0 +1,279 @@
+{% extends "base.html" %}
+
+{% block title %}Active Defense & IPS - AI-NSMS{% endblock %}
+
+{% block page_header %}
+<i class="fas fa-shield-halved" style="color: var(--accent-cyan);"></i> Active Defense & Intrusion Prevention (IPS)
+{% endblock %}
+
+{% block content %}
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon" style="color: var(--sev-critical);"><i class="fas fa-ban"></i></div>
+        <div class="stat-val" id="stat-active-blocks">{{ active_blocks_count }}</div>
+        <div class="stat-lbl">Active Quarantined IPs</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="color: var(--accent-cyan);"><i class="fas fa-shield-virus"></i></div>
+        <div class="stat-val" id="stat-ips-mode">{{ config.get('ips_mode', 'ENFORCING') }}</div>
+        <div class="stat-lbl">IPS Operation Mode</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="color: #69f0ae;"><i class="fas fa-circle-check"></i></div>
+        <div class="stat-val">{{ config.get('whitelist', '').split(',')|length }}</div>
+        <div class="stat-lbl">Whitelisted Safe Hosts</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon" style="color: #ffd600;"><i class="fas fa-gauge-high"></i></div>
+        <div class="stat-val">Score ≥ {{ config.get('auto_block_threshold', '70') }}</div>
+        <div class="stat-lbl">Auto-Mitigation Floor</div>
+    </div>
+</div>
+
+<div class="soc-card" style="margin-bottom: 25px;">
+    <div class="soc-card-header" style="display:flex; justify-content:space-between; align-items:center;">
+        <div class="soc-card-title"><i class="fas fa-sliders"></i> IPS Policy & Autonomous Response Controls</div>
+        <div style="display:flex; gap:10px;">
+            <button class="btn btn-primary btn-sm" onclick="openManualBlockModal()">
+                <i class="fas fa-plus"></i> Ban Attacker IP
+            </button>
+            <button class="btn btn-secondary btn-sm" onclick="toggleIPSMode()">
+                <i class="fas fa-power-off"></i> Toggle IPS Mode
+            </button>
+        </div>
+    </div>
+    <div class="soc-card-body">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px;">
+            <div style="background: var(--bg-surface-2); padding: 15px; border-radius: 8px; border: 1px solid var(--border-color);">
+                <h4 style="margin-top:0; color:var(--accent-cyan);"><i class="fas fa-microchip"></i> Kernel Firewall Integration</h4>
+                <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 8px;">
+                    Drops malicious packets directly at the Linux Kernel (iptables/nftables) or via ultra-fast zero-latency in-memory software filters.
+                </p>
+                <div style="font-size: 0.85rem;">
+                    Status: <span class="badge-sev badge-low"><i class="fas fa-check"></i> Software Packet Dropper ACTIVE</span>
+                </div>
+            </div>
+
+            <div style="background: var(--bg-surface-2); padding: 15px; border-radius: 8px; border: 1px solid var(--border-color);">
+                <h4 style="margin-top:0; color:#ffd600;"><i class="fas fa-robot"></i> Autonomous Threat Mitigation</h4>
+                <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 8px;">
+                    When AI classification confirms an attack (DDoS, Brute Force, Web Exploit, Port Scan) with Threat Score ≥ {{ config.get('auto_block_threshold', '70') }}, the attacker IP is automatically quarantined.
+                </p>
+                <div style="font-size: 0.85rem;">
+                    Auto-Ban Duration: <strong style="color:var(--text-primary);">{{ (config.get('default_ban_duration', '3600')|int // 60) }} minutes</strong>
+                </div>
+            </div>
+
+            <div style="background: var(--bg-surface-2); padding: 15px; border-radius: 8px; border: 1px solid var(--border-color);">
+                <h4 style="margin-top:0; color:#69f0ae;"><i class="fas fa-list-check"></i> Whitelist Safeguards</h4>
+                <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 8px;">
+                    Protected addresses that are immune from automated or manual blocking.
+                </p>
+                <code style="font-size: 0.75rem; background: var(--bg-surface-1); padding: 4px 8px; border-radius: 4px; display:block; overflow:hidden; text-overflow:ellipsis;">
+                    {{ config.get('whitelist', '127.0.0.1,::1,localhost') }}
+                </code>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="soc-card">
+    <div class="soc-card-header" style="display:flex; justify-content:space-between; align-items:center;">
+        <div class="soc-card-title"><i class="fas fa-ban"></i> Active Quarantined & Blocked Attacker Hosts</div>
+        <span class="badge-count" style="background: var(--sev-critical);">{{ active_blocks|length }} Active</span>
+    </div>
+    <div class="soc-card-body" style="padding: 0;">
+        <div class="table-responsive">
+            <table class="soc-table" id="blocked-ips-table">
+                <thead>
+                    <tr>
+                        <th>Attacker IP</th>
+                        <th>Attack Type</th>
+                        <th>Threat Score</th>
+                        <th>Reason & Forensic Trace</th>
+                        <th>Blocked By</th>
+                        <th>Packets Dropped</th>
+                        <th>Quarantined At</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for block in active_blocks %}
+                    <tr id="block-row-{{ block.ip_address.replace('.', '-') }}">
+                        <td>
+                            <strong style="color: var(--sev-critical); font-family: var(--font-mono);">
+                                <i class="fas fa-circle-xmark"></i> {{ block.ip_address }}
+                            </strong>
+                        </td>
+                        <td>
+                            <span class="badge-sev badge-high">{{ block.attack_type }}</span>
+                        </td>
+                        <td>
+                            <span class="badge-sev badge-critical">{{ block.threat_score }}/100</span>
+                        </td>
+                        <td style="font-size: 0.85rem; max-width: 250px;">
+                            {{ block.reason }}
+                        </td>
+                        <td>
+                            <span class="badge-sev badge-medium">{{ block.blocked_by }}</span>
+                        </td>
+                        <td style="font-family: var(--font-mono); color: var(--accent-cyan);">
+                            {{ block.packets_dropped }} pkts ({{ (block.bytes_dropped / 1024)|round(1) }} KB)
+                        </td>
+                        <td style="font-size: 0.8rem; color: var(--text-muted);">
+                            {{ block.created_at[:19] }}
+                        </td>
+                        <td>
+                            <button class="btn btn-outline-success btn-sm" onclick="unblockIP('{{ block.ip_address }}')">
+                                <i class="fas fa-unlock"></i> Unblock
+                            </button>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 30px;">
+                            <i class="fas fa-shield-check" style="font-size: 2rem; color: #69f0ae; margin-bottom: 10px; display: block;"></i>
+                            No active quarantined IPs. Network perimeter is clean and operating normally.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Manual Block Modal -->
+<div id="modal-manual-block" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:99999; justify-content:center; align-items:center;">
+    <div style="background:var(--bg-surface-1); border:1px solid var(--border-color); border-radius:12px; width:450px; max-width:90%; padding:25px; box-shadow:0 12px 36px rgba(0,0,0,0.6);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+            <h3 style="margin:0; color:var(--sev-critical);"><i class="fas fa-ban"></i> Ban Attacker IP</h3>
+            <button onclick="closeManualBlockModal()" style="background:none; border:none; color:var(--text-secondary); font-size:1.2rem; cursor:pointer;">&times;</button>
+        </div>
+        <div style="margin-bottom:12px;">
+            <label style="display:block; font-size:0.85rem; color:var(--text-secondary); margin-bottom:4px;">IP Address:</label>
+            <input type="text" id="manual-block-ip" class="form-control" placeholder="e.g. 192.168.1.150" style="width:100%; background:var(--bg-surface-2); border:1px solid var(--border-color); color:var(--text-primary); padding:8px 12px; border-radius:6px;">
+        </div>
+        <div style="margin-bottom:12px;">
+            <label style="display:block; font-size:0.85rem; color:var(--text-secondary); margin-bottom:4px;">Attack Classification:</label>
+            <select id="manual-block-type" class="form-control" style="width:100%; background:var(--bg-surface-2); border:1px solid var(--border-color); color:var(--text-primary); padding:8px 12px; border-radius:6px;">
+                <option value="DDOS">DDoS / Volumetric Flood</option>
+                <option value="BRUTE_FORCE">Brute Force / Password Guessing</option>
+                <option value="PORT_SCAN">Port Scan / Reconnaissance</option>
+                <option value="WEB_ATTACK">Web Attack (SQLi / XSS / Exploit)</option>
+                <option value="MALWARE">Malware / C2 Beacon</option>
+                <option value="MANUAL" selected>Operator Manual Ban</option>
+            </select>
+        </div>
+        <div style="margin-bottom:12px;">
+            <label style="display:block; font-size:0.85rem; color:var(--text-secondary); margin-bottom:4px;">Quarantine Duration:</label>
+            <select id="manual-block-duration" class="form-control" style="width:100%; background:var(--bg-surface-2); border:1px solid var(--border-color); color:var(--text-primary); padding:8px 12px; border-radius:6px;">
+                <option value="900">15 Minutes</option>
+                <option value="3600" selected>1 Hour</option>
+                <option value="86400">24 Hours</option>
+                <option value="0">Permanent Ban</option>
+            </select>
+        </div>
+        <div style="margin-bottom:20px;">
+            <label style="display:block; font-size:0.85rem; color:var(--text-secondary); margin-bottom:4px;">Reason / Notes:</label>
+            <textarea id="manual-block-reason" class="form-control" rows="2" placeholder="Suspicious activity observed by analyst..." style="width:100%; background:var(--bg-surface-2); border:1px solid var(--border-color); color:var(--text-primary); padding:8px 12px; border-radius:6px;"></textarea>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:10px;">
+            <button class="btn btn-secondary btn-sm" onclick="closeManualBlockModal()">Cancel</button>
+            <button class="btn btn-primary btn-sm" onclick="submitManualBlock()" style="background:var(--sev-critical); border-color:var(--sev-critical);">
+                <i class="fas fa-ban"></i> Apply Quarantine
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function openManualBlockModal(ip = '') {
+    const modal = document.getElementById('modal-manual-block');
+    if (modal) {
+        modal.style.display = 'flex';
+        if (ip) document.getElementById('manual-block-ip').value = ip;
+    }
+}
+
+function closeManualBlockModal() {
+    const modal = document.getElementById('modal-manual-block');
+    if (modal) modal.style.display = 'none';
+}
+
+async function submitManualBlock() {
+    const ip = document.getElementById('manual-block-ip').value.trim();
+    const attackType = document.getElementById('manual-block-type').value;
+    const duration = parseInt(document.getElementById('manual-block-duration').value);
+    const reason = document.getElementById('manual-block-reason').value.trim() || 'Manual ban from SOC Console';
+
+    if (!ip) {
+        alert("Please enter a valid IP address.");
+        return;
+    }
+
+    try {
+        const res = await fetch('/api/defense/block', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ip: ip, attack_type: attackType, duration_seconds: duration, reason: reason })
+        });
+        const data = await res.json();
+        if (data.success) {
+            closeManualBlockModal();
+            showToastMessage(`🛡️ ${data.message}`, 'success');
+            setTimeout(() => window.location.reload(), 800);
+        } else {
+            alert(data.error || data.message || 'Failed to block IP.');
+        }
+    } catch (e) {
+        console.error("Block error:", e);
+        alert("Error executing block command.");
+    }
+}
+
+async function unblockIP(ip) {
+    if (!confirm(`Are you sure you want to UNBLOCK IP ${ip} and restore network access?`)) return;
+
+    try {
+        const res = await fetch('/api/defense/unblock', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ip: ip })
+        });
+        const data = await res.json();
+        if (data.success) {
+            showToastMessage(`🔓 ${data.message}`, 'info');
+            setTimeout(() => window.location.reload(), 600);
+        } else {
+            alert(data.error || 'Failed to unblock IP.');
+        }
+    } catch (e) {
+        console.error("Unblock error:", e);
+    }
+}
+
+async function toggleIPSMode() {
+    const currentMode = document.getElementById('stat-ips-mode').innerText.trim();
+    const nextMode = (currentMode === 'ENFORCING') ? 'MONITOR' : 'ENFORCING';
+    if (!confirm(`Switch IPS Mode to ${nextMode}? (ENFORCING = auto-block attacks, MONITOR = alert only)`)) return;
+
+    try {
+        const res = await fetch('/api/defense/toggle-mode', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode: nextMode })
+        });
+        const data = await res.json();
+        if (data.success) {
+            showToastMessage(`⚙️ ${data.message}`, 'success');
+            setTimeout(() => window.location.reload(), 600);
+        }
+    } catch (e) {
+        console.error("Toggle error:", e);
+    }
+}
+</script>
+{% endblock %}
